@@ -27,6 +27,7 @@ cdk.out/
 *.js
 *.d.ts
 node_modules/
+.vendor/
 
 # IDE
 .vscode/

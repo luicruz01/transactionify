@@ -1,0 +1,10 @@
+work_id_pattern: "^FIN-\\d+$"
+stack: python-lambda-cdk
+team: transactionify
+environments:
+  - sandbox
+  - staging
+  - production
+dora_destination: cloudwatch
+project: transactionify
+description: "Microservice handling transaction processing"

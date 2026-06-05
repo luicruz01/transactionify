@@ -14,7 +14,9 @@
     "cdk:build": "npx tsc",
     "cdk:watch": "npx tsc -w",
     "cdk:synth": "npx cdk synth",
-    "cicd:synth": "npm run build && npm run cdk:synth"
+    "cicd:synth": "npm run build && npm run cdk:synth",
+    "preinstall": "node scripts/sync-devex-framework.mjs",
+    "postinstall": "node scripts/build-devex-framework.mjs"
   },
   "devDependencies": {
     "@types/jest": "^29.5.0",
@@ -26,6 +28,7 @@
     "typescript": "~5.3.0"
   },
   "dependencies": {
+    "@luicruz01/devex-framework": "file:.vendor/devex-framework",
     "@modelcontextprotocol/sdk": "^1.17.5",
     "aws-cdk-lib": "^2.168.0",
     "constructs": "^10.3.0",

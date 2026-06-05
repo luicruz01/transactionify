@@ -4,8 +4,8 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as apigwv2_integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as apigwv2_authorizers from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
-import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { Construct } from 'constructs';
+import { LambdaServiceConstruct } from '@luicruz01/devex-framework';
 
 export class TransactionifyStack extends cdk.Stack {
     constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -41,15 +41,13 @@ export class TransactionifyStack extends cdk.Stack {
             createDefaultStage: true,
         });
 
-        const authorizerLambda = new lambda.Function(this, 'AuthorizerLambda', {
-            functionName: `${cdk.Stack.of(this).stackName}-authorizer`,
-            runtime: lambda.Runtime.PYTHON_3_9,
-            handler: 'transactionify.handlers.authorizer.main.handler',
-            code: lambda.Code.fromAsset('src/python'),
-            environment: {
-                TABLE_NAME: table.tableName,
-            },
+        const authorizerConstruct = new LambdaServiceConstruct(this, 'AuthorizerLambda', {
+            handlerPath: 'transactionify.handlers.authorizer.main.handler',
+            codePath: 'src/python',
+            table: table,
+            workId: 'FIN-002',
         });
+        const authorizerLambda = authorizerConstruct.function;
 
         // Grant read permissions to authorizer Lambda
         table.grantReadData(authorizerLambda);
@@ -60,31 +58,25 @@ export class TransactionifyStack extends cdk.Stack {
             responseTypes: [apigwv2_authorizers.HttpLambdaResponseType.SIMPLE],
         });
 
-        const provisioningLambda = new lambda.Function(this, 'ProvisioningLambda', {
-            description: 'Registers a new user by generating a new API Key. This is NOT to be exposed as an API endpoint.',
-            functionName: `${cdk.Stack.of(this).stackName}-provisioning`,
-            runtime: lambda.Runtime.PYTHON_3_9,
-            handler: 'transactionify.handlers.provisioning.main.handler',
-            code: lambda.Code.fromAsset('src/python'),
-            environment: {
-                TABLE_NAME: table.tableName,
-            },
+        const provisioningConstruct = new LambdaServiceConstruct(this, 'ProvisioningLambda', {
+            handlerPath: 'transactionify.handlers.provisioning.main.handler',
+            codePath: 'src/python',
+            table: table,
+            workId: 'FIN-002',
         });
+        const provisioningLambda = provisioningConstruct.function;
 
         // Grant write permissions to provisioning Lambda
         table.grantWriteData(provisioningLambda);
 
         // Lambda function for creating new Account
-        const createAccountLambda = new lambda.Function(this, 'CreateAccountLambda', {
-            description: 'Creates a new account for the authenticated user',
-            functionName: `${cdk.Stack.of(this).stackName}-create-account`,
-            runtime: lambda.Runtime.PYTHON_3_9,
-            handler: 'transactionify.handlers.api.rest.account.create.main.handler',
-            code: lambda.Code.fromAsset('src/python'),
-            environment: {
-                TABLE_NAME: table.tableName,
-            },
+        const createAccountConstruct = new LambdaServiceConstruct(this, 'CreateAccountLambda', {
+            handlerPath: 'transactionify.handlers.api.rest.account.create.main.handler',
+            codePath: 'src/python',
+            table: table,
+            workId: 'FIN-002',
         });
+        const createAccountLambda = createAccountConstruct.function;
 
         // Grant read/write permissions to create account Lambda
         table.grantReadWriteData(createAccountLambda);
@@ -99,16 +91,13 @@ export class TransactionifyStack extends cdk.Stack {
         });
 
         // Lambda function for creating new Payment
-        const createPaymentLambda = new lambda.Function(this, 'CreatePaymentLambda', {
-            description: 'Creates a new payment for an account',
-            functionName: `${cdk.Stack.of(this).stackName}-create-payment`,
-            runtime: lambda.Runtime.PYTHON_3_9,
-            handler: 'transactionify.handlers.api.rest.payment.create.main.handler',
-            code: lambda.Code.fromAsset('src/python'),
-            environment: {
-                TABLE_NAME: table.tableName,
-            },
+        const createPaymentConstruct = new LambdaServiceConstruct(this, 'CreatePaymentLambda', {
+            handlerPath: 'transactionify.handlers.api.rest.payment.create.main.handler',
+            codePath: 'src/python',
+            table: table,
+            workId: 'FIN-002',
         });
+        const createPaymentLambda = createPaymentConstruct.function;
 
         // Grant read/write permissions to create payment Lambda
         table.grantReadWriteData(createPaymentLambda);
@@ -123,16 +112,13 @@ export class TransactionifyStack extends cdk.Stack {
         });
 
         // Lambda function for getting account balance
-        const getBalanceLambda = new lambda.Function(this, 'GetBalanceLambda', {
-            description: 'Gets the balance for an account',
-            functionName: `${cdk.Stack.of(this).stackName}-get-balance`,
-            runtime: lambda.Runtime.PYTHON_3_9,
-            handler: 'transactionify.handlers.api.rest.balance.get.main.handler',
-            code: lambda.Code.fromAsset('src/python'),
-            environment: {
-                TABLE_NAME: table.tableName,
-            },
+        const getBalanceConstruct = new LambdaServiceConstruct(this, 'GetBalanceLambda', {
+            handlerPath: 'transactionify.handlers.api.rest.balance.get.main.handler',
+            codePath: 'src/python',
+            table: table,
+            workId: 'FIN-002',
         });
+        const getBalanceLambda = getBalanceConstruct.function;
 
         // Grant read permissions to get balance Lambda
         table.grantReadData(getBalanceLambda);
@@ -147,16 +133,13 @@ export class TransactionifyStack extends cdk.Stack {
         });
 
         // Lambda function for listing account transactions
-        const listTransactionsLambda = new lambda.Function(this, 'ListTransactionsLambda', {
-            description: 'Lists all transactions for an account',
-            functionName: `${cdk.Stack.of(this).stackName}-list-transactions`,
-            runtime: lambda.Runtime.PYTHON_3_9,
-            handler: 'transactionify.handlers.api.rest.transaction.list.main.handler',
-            code: lambda.Code.fromAsset('src/python'),
-            environment: {
-                TABLE_NAME: table.tableName,
-            },
+        const listTransactionsConstruct = new LambdaServiceConstruct(this, 'ListTransactionsLambda', {
+            handlerPath: 'transactionify.handlers.api.rest.transaction.list.main.handler',
+            codePath: 'src/python',
+            table: table,
+            workId: 'FIN-002',
         });
+        const listTransactionsLambda = listTransactionsConstruct.function;
 
         // Grant read permissions to list transactions Lambda
         table.grantReadData(listTransactionsLambda);

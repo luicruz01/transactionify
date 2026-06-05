@@ -1,0 +1,83 @@
+name: Integration Pipeline
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy-sandbox:
+    name: Deploy to sandbox
+    runs-on: ubuntu-latest
+    environment: sandbox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEVEX_DEPLOY_ROLE_ARN_SANDBOX }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: Install and synth
+        run: npm install && npx cdk synth transactionify-sandbox
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: [deploy-sandbox]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEVEX_DEPLOY_ROLE_ARN_STAGING }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: Install and synth
+        run: npm install && npx cdk synth transactionify-staging
+
+  deploy-production:
+    name: Deploy to production
+    needs: [deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEVEX_DEPLOY_ROLE_ARN_PRODUCTION }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: Install and synth
+        run: npm install && npx cdk synth transactionify-production
+
+  emit-dora:
+    name: Emit DORA metrics
+    needs: [deploy-production]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Emit integration pipeline DORA event
+        run: |
+          STATUS="success"
+          if [ "${{ needs.deploy-production.result }}" != "success" ]; then
+            STATUS="failure"
+          fi
+          echo '{
+            "version": "1.0",
+            "work_id": "${{ github.sha }}",
+            "team": "transactionify",
+            "stack": "python-lambda-cdk",
+            "stage": "integration-pipeline",
+            "environment": "production",
+            "status": "'$STATUS'",
+            "duration_ms": 0,
+            "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'"
+          }'

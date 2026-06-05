@@ -1,0 +1,102 @@
+name: PR Pipeline
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    name: Validate conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Work ID in branch
+        run: |
+          BRANCH="${{ github.head_ref }}"
+          if ! echo "$BRANCH" | grep -qE '^FIN-[0-9]+/'; then
+            echo "Branch must start with Work ID (e.g. FIN-123/feat/...)"
+            exit 1
+          fi
+          echo "Work ID validated: $BRANCH"
+
+  test:
+    name: Run tests
+    needs: [validate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install -r src/python/requirements.txt
+          pip install pytest pytest-cov moto boto3
+      - name: Run unit tests
+        run: |
+          cd test/unit/src/python
+          pytest -v --tb=short
+      - name: Lint check
+        run: |
+          pip install ruff
+          ruff check src/python/ --select E,F,W
+
+  contract-validation:
+    name: API contract validation
+    needs: [test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate OpenAPI spec
+        run: |
+          pip install schemathesis
+          schemathesis run openapi.yaml --dry-run --validate-schema=true
+      - name: Emit DORA event
+        run: |
+          echo '{
+            "version": "1.0",
+            "work_id": "${{ github.head_ref }}",
+            "team": "transactionify",
+            "stack": "python-lambda-cdk",
+            "stage": "pr-pipeline",
+            "environment": "sandbox",
+            "status": "success",
+            "duration_ms": 0,
+            "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'"
+          }'
+
+  deploy-sandbox:
+    name: Deploy to sandbox
+    needs: [contract-validation]
+    runs-on: ubuntu-latest
+    environment: sandbox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEVEX_DEPLOY_ROLE_ARN_SANDBOX }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+      - name: Install CDK dependencies
+        run: npm install
+      - name: CDK Synth (PoC — validates deployment without deploying)
+        run: npx cdk synth transactionify-sandbox
+      - name: Emit DORA deployment event
+        run: |
+          echo '{
+            "version": "1.0",
+            "work_id": "${{ github.head_ref }}",
+            "team": "transactionify",
+            "stack": "python-lambda-cdk",
+            "stage": "deploy-sandbox",
+            "environment": "sandbox",
+            "status": "success",
+            "duration_ms": 0,
+            "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'"
+          }'
