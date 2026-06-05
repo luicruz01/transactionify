@@ -1,0 +1,79 @@
+---
+description: Work ID, branch naming, commit message, and PR conventions for the transactionify project.
+globs: ["**/*"]
+alwaysApply: false
+---
+
+# Conventions
+
+## Work ID Pattern
+
+This project uses the `FIN` series. Every Work ID must match `^FIN-\d+$`.
+
+Examples of valid Work IDs: `FIN-001`, `FIN-42`, `FIN-123`.
+
+The pattern is configured in `.devex/config.yaml`. Do not override it in code.
+
+## Branch Naming
+
+Format:
+
+```
+{WORK_ID}/{type}/{description}
+```
+
+Example: `FIN-123/feat/payment-retry`
+
+Always create branches with the CLI:
+
+```
+devex branch FIN-123 feat/payment-retry
+```
+
+DO NOT create branches with `git checkout -b` or `git branch` — the CLI registers the Work ID in `.devex/config.yaml` and emits a `DoraEvent`.
+
+DO NOT use generic branch names like `fix`, `update`, `test`, `patch`, `hotfix`, or `dev`.
+
+DO NOT create a branch without a `FIN-\d+` prefix.
+
+## Commit Messages
+
+Format:
+
+```
+{WORK_ID}: {lowercase imperative description}
+```
+
+Example: `FIN-123: add retry logic to payment service`
+
+Rules:
+- Description is lowercase
+- Description uses imperative mood ("add", "fix", "remove" — not "added", "fixing", "removed")
+- No period at the end
+
+DO NOT commit without a `FIN-\d+:` prefix.
+
+DO NOT commit directly to `main`.
+
+## PR Titles
+
+Same format as commit messages:
+
+```
+FIN-123: add retry logic to payment service
+```
+
+The PR title is validated by the PR Reviewer agent. A PR title that does not start with a valid `FIN-\d+:` prefix will receive a `block`-severity comment.
+
+## PR Merge Requirements
+
+All of the following must be true before merging:
+
+- PR title matches `^FIN-\d+: .+$`
+- Two reviewers have approved
+- All CI tests pass
+- `devex check` passes
+
+DO NOT merge with fewer than two approvals.
+
+DO NOT merge when `devex check` is failing.

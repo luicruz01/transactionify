@@ -1,0 +1,77 @@
+---
+description: Handler → service → tool layering rules for transactionify, CDK construct usage, and DynamoDB access patterns.
+globs: ["src/python/**", "lib/**"]
+alwaysApply: false
+---
+
+# Architecture Rules
+
+## Handler Rules
+
+Handlers live at:
+
+```
+src/python/transactionify/handlers/api/rest/{domain}/{action}/main.py
+```
+
+Each handler file exports exactly one function with the signature:
+
+```python
+def handler(event: dict, context: Any) -> dict:
+```
+
+DO NOT add a second handler function to any handler file.
+
+DO NOT put business logic in a handler. A handler's only responsibilities are: extract input from `event`, call exactly one service method, and return the HTTP response dict.
+
+DO NOT import from another handler module. Handlers must not know about each other.
+
+DO NOT call `boto3` or `DynamoDB` directly from a handler. All DynamoDB access goes through tools.
+
+## Service Rules
+
+Services live at:
+
+```
+src/python/transactionify/services/{domain}.py
+```
+
+Services contain all business logic. If code decides something, it belongs in a service.
+
+Services call tools for infrastructure operations — tools live in `src/python/transactionify/tools/`.
+
+DO NOT import `APIGatewayProxyEvent`, handle HTTP status codes, or format HTTP responses in a service. HTTP concerns belong in handlers (for input) and `tools/response/` (for output).
+
+DO NOT import from a handler module in a service.
+
+## Tool Rules
+
+Tools live at:
+
+```
+src/python/transactionify/tools/
+  aws/dynamodb/   — all DynamoDB operations
+  response/       — all HTTP response formatting
+  validators/     — all input validation
+  generators/     — ID generation (UUIDv7)
+```
+
+Each tool subdirectory is responsible for exactly one concern. DO NOT add DynamoDB logic to `tools/response/` or response formatting to `tools/aws/dynamodb/`.
+
+## CDK Rules
+
+All Lambda functions in `lib/` must be created using `LambdaServiceConstruct` imported from `@luicruz01/devex-framework`.
+
+DO NOT use `new lambda.Function()` directly. `LambdaServiceConstruct` wraps the Lambda, grants DynamoDB access, and applies required tags.
+
+Every `LambdaServiceConstruct` instantiation must include the `workId` prop. The value comes from the active Work ID configured via `.devex/config.yaml` or the `DEVEX_WORK_ID` environment variable.
+
+Handler entry points follow this pattern:
+
+```
+transactionify.handlers.{domain}.{action}.main.handler
+```
+
+Example: `transactionify.handlers.payment.create.main.handler`
+
+DO NOT deviate from this naming pattern — the CDK construct and pipeline both derive the handler path from it.

@@ -1,0 +1,94 @@
+---
+description: Test structure, moto usage, pytest configuration, and coverage expectations for transactionify.
+globs: ["test/**", "src/python/**"]
+alwaysApply: false
+---
+
+# Testing Rules
+
+## Test Location and Runner
+
+All tests live in:
+
+```
+test/unit/src/python/
+```
+
+`pytest.ini` lives in `test/unit/src/python/pytest.ini`.
+
+Run tests from:
+
+```
+cd test/unit/src/python && pytest -v
+```
+
+DO NOT run `pytest` from the repository root — the `pytest.ini` and import paths are relative to `test/unit/src/python/`.
+
+## Test File Naming
+
+Mirror the source directory structure exactly. The test file for any source module is the module path with `test_` prepended to the filename:
+
+```
+src/python/transactionify/handlers/api/rest/payment/create/main.py
+→ test/unit/src/python/handlers/api/rest/payment/create/test_main.py
+
+src/python/transactionify/services/payment.py
+→ test/unit/src/python/services/test_payment.py
+
+src/python/transactionify/tools/validators/payment.py
+→ test/unit/src/python/tools/validators/test_payment.py
+```
+
+DO NOT place test files outside `test/unit/src/python/`.
+
+## Moto Usage
+
+Use the `@mock_aws` decorator from moto v4+ for all tests that touch DynamoDB.
+
+Set required environment variables before importing the handler module. Place this at the top of every handler test file, before imports:
+
+```python
+import os
+os.environ["TABLE_NAME"] = "test-table"
+os.environ["AWS_DEFAULT_REGION"] = "us-east-1"
+os.environ["AWS_ACCESS_KEY_ID"] = "testing"
+os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
+os.environ["AWS_SECURITY_TOKEN"] = "testing"
+os.environ["AWS_SESSION_TOKEN"] = "testing"
+```
+
+Create the DynamoDB table in a `pytest` fixture. Use the same table schema as production:
+
+```python
+@pytest.fixture
+def dynamodb_table():
+    with mock_aws():
+        client = boto3.client("dynamodb", region_name="us-east-1")
+        client.create_table(
+            TableName="test-table",
+            KeySchema=[
+                {"AttributeName": "PK", "KeyType": "HASH"},
+                {"AttributeName": "SK", "KeyType": "RANGE"},
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "PK", "AttributeType": "S"},
+                {"AttributeName": "SK", "AttributeType": "S"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+        yield
+```
+
+DO NOT call real AWS in tests. Every test that touches AWS must use `@mock_aws`.
+
+DO NOT hardcode AWS credentials with real values — use the fake credential strings shown above.
+
+## What to Test
+
+**Handlers:** Every handler must have at least one test for the happy path and at least one test for a missing-required-field error case.
+
+**Services:** Test business logic with a mocked DynamoDB. Assert on the output of the service method, not on internal DynamoDB calls.
+
+**Validators:** Test each validator with at least one valid input and at least one invalid input.
+
+**Tools:** DO NOT write tests that assert on DynamoDB internals (e.g. that a specific `put_item` was called with exact parameters). Test the observable behavior instead (e.g. that a subsequent `get_item` returns the expected item).

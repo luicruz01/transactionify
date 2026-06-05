@@ -1,0 +1,55 @@
+---
+description: Security rules for transactionify — error handling, authorization, PII, and DynamoDB access patterns.
+globs: ["src/python/**"]
+alwaysApply: false
+---
+
+# Security Rules
+
+## Error Handling
+
+NEVER return internal error messages, exception messages, or stack traces in HTTP responses. The API caller must never learn about internal implementation details from an error response.
+
+Always return this generic error body on unhandled errors:
+
+```python
+{"message": "Internal server error"}
+```
+
+Log the real error internally using the logger before returning the generic response.
+
+DO NOT catch an exception and silently discard it — always log it.
+
+## Authorization
+
+Every handler receives user context injected by the Lambda authorizer. The authorizer's output is available at:
+
+```python
+event["requestContext"]["authorizer"]["user_id"]
+```
+
+Always extract `user_id` from this path. NEVER read `user_id` from the request body, query string parameters, or path parameters — a caller can forge those values.
+
+NEVER skip the authorization check in a handler. If `event["requestContext"]["authorizer"]` is missing or `user_id` is absent, return HTTP 401.
+
+## PII and Sensitive Data
+
+**Internal IDs** (`account_id`, `user_id`, `transaction_id`) are safe to include in logs but must be masked. Use a format like `user_id=usr_***xyz` (last 3 characters visible).
+
+**Amounts** are sensitive. Never log raw monetary amounts. If an amount must appear in a log for debugging, log only the currency code.
+
+DO NOT store personal identification data (names, email addresses, government IDs) in DynamoDB. This service stores transaction records only.
+
+## DynamoDB Access
+
+Always read the table name from the `TABLE_NAME` environment variable:
+
+```python
+table_name = os.environ["TABLE_NAME"]
+```
+
+NEVER hardcode a table name string in any tool, service, or handler.
+
+NEVER call `table.scan()`. Always query using the PK and SK. The table uses a single-table design with `PK` (HASH) and `SK` (RANGE) — a scan reads every record and will cause a performance and cost issue at scale.
+
+DO NOT construct DynamoDB key expressions using string concatenation — use `boto3`'s `Key` condition expressions to prevent injection.
