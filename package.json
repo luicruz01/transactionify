@@ -29,7 +29,6 @@
   },
   "dependencies": {
     "@luicruz01/devex-framework": "file:.vendor/devex-framework",
-    "@modelcontextprotocol/sdk": "^1.17.5",
     "aws-cdk-lib": "^2.168.0",
     "constructs": "^10.3.0",
     "node-fetch": "^3.3.2"
